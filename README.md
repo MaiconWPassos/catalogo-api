@@ -239,7 +239,7 @@ Como os bancos são os mesmos, **os dados e o cache são compartilhados** entre 
 
 ### O caminho de uma requisição
 
-1. **Gateway:** recebe o acesso a `api.localhost`. É a entrada única do cluster, compartilhada com outras aplicações, e fica no repositório [infra-k8s](https://github.com/MaiconWPassos/infra-k8s).
+1. **Gateway:** recebe o acesso a `api.localhost`. É a entrada única do cluster, compartilhada com outras aplicações, e fica no repositório [cache-aside-infra-k8s](https://github.com/MaiconWPassos/cache-aside-infra-k8s).
 2. **HTTPRoute** (`route.yaml`): diz ao Gateway que esse domínio pertence ao Service `api`.
 3. **Service** (`api.yaml`): identifica as réplicas prontas pelo label `app: api`. As requisições são distribuídas entre elas.
 4. **Pod da API:** consulta o Redis e, se preciso, o Postgres.
@@ -280,7 +280,7 @@ A última não usa `/health` de propósito: reiniciar a API não conserta um ban
 
 ### Passo a passo
 
-**Pré-requisitos no cluster:** Argo CD e metrics-server. O [guia do infra-k8s](https://github.com/MaiconWPassos/infra-k8s#instalar-em-um-cluster-novo) mostra como instalá-los.
+**Pré-requisitos no cluster:** Argo CD e metrics-server. O [guia do cache-aside-infra-k8s](https://github.com/MaiconWPassos/cache-aside-infra-k8s#instalar-em-um-cluster-novo) mostra como instalá-los.
 
 1. Suba o Postgres e o Redis:
 
@@ -298,7 +298,7 @@ A última não usa `/health` de propósito: reiniciar a API não conserta um ban
 
    `app` e a chave PASETO de exemplo servem só para o ambiente local. Em outros, use uma senha forte, com caracteres seguros para URL, e uma chave PASETO própria de 64 caracteres hexadecimais.
 
-3. Na pasta do repositório [infra-k8s](https://github.com/MaiconWPassos/infra-k8s), crie o Gateway e as Applications:
+3. Na pasta do repositório [cache-aside-infra-k8s](https://github.com/MaiconWPassos/cache-aside-infra-k8s), crie o Gateway e as Applications:
 
    ```bash
    kubectl apply -f root.yaml
@@ -371,4 +371,4 @@ Se um teste falhar, nada é publicado e a versão atual continua no ar. Mudança
 | Repositório | O que guarda |
 | --- | --- |
 | **cache-aside-api** (este) | Código da API, CI e os manifests dela |
-| [infra-k8s](https://github.com/MaiconWPassos/infra-k8s) | Gateway e Argo CD, compartilhados pelo cluster, e como [adicionar um serviço](https://github.com/MaiconWPassos/infra-k8s#adicionar-um-serviço) |
+| [cache-aside-infra-k8s](https://github.com/MaiconWPassos/cache-aside-infra-k8s) | Gateway e Argo CD, compartilhados pelo cluster, e como [adicionar um serviço](https://github.com/MaiconWPassos/cache-aside-infra-k8s#adicionar-um-serviço) |
