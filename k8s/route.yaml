@@ -1,0 +1,15 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  parentRefs:
+    - name: publico
+      namespace: gateway
+  hostnames: ["api.localhost"] # em produção, ex.: api.seudominio.com
+  rules:
+    - backendRefs:
+        - name: api
+          port: 8090
