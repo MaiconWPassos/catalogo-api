@@ -12,5 +12,5 @@ resources:
 images:
   # newName e newTag são atualizados pelo workflow de CI a cada publicação.
   - name: cache-aside-api
-    newTag: 5db3f1481547027c0877dd931695b9abb3ef0136
+    newTag: c122807ee9c67183925efa15dd849f490862899f
     newName: ghcr.io/maiconwpassos/cache-aside-pattern
