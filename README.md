@@ -1,9 +1,12 @@
 # Cache-aside
 
-API de produtos em Node.js, TypeScript e Express que demonstra o padrão **cache-aside**: o Postgres é a fonte da verdade e o Redis guarda as leituras por um tempo curto. Escritas de produto exigem login de administrador com token PASETO criptografado e sessão no Redis.
+API de produtos em Node.js, TypeScript e Express. O Postgres guarda o catálogo. O Redis guarda a leitura por `CACHE_TTL_SECONDS` e a sessão do administrador. Criar, alterar ou apagar produto exige login.
+
+Este repositório é a implementação de referência do padrão **cache-aside** com as decisões que o código realmente aplica: invalidação na escrita, token PASETO `v4.local` com sessão revogável, histórico de edição e deploy no Kubernetes com migration antes das réplicas.
 
 ## Índice
 
+- [O que esta API garante](#o-que-esta-api-garante)
 - [Como o cache funciona](#como-o-cache-funciona)
 - [Rodar localmente, sem cluster](#rodar-localmente-sem-cluster)
 - [Usar a API](#usar-a-api)
@@ -12,6 +15,18 @@ API de produtos em Node.js, TypeScript e Express que demonstra o padrão **cache
 - [Rodar no Kubernetes](#rodar-no-kubernetes)
 - [CI/CD](#cicd)
 - [Repositórios relacionados](#repositórios-relacionados)
+
+## O que esta API garante
+
+A leitura de produto consulta o Redis primeiro. Se a chave existe, a resposta sai com `X-Cache: cache`. Se não existe, a API lê o Postgres, grava o resultado no Redis e responde com `X-Cache: database`.
+
+A escrita grava no Postgres e apaga as chaves afetadas. Criar um produto apaga `products:list`. Atualizar ou remover apaga `products:list` e `product:<id>`. A próxima leitura volta ao banco e reconstrói o cache.
+
+O token sozinho não autoriza a escrita. O login emite um PASETO `v4.local` com `jti` e grava a sessão em `auth:session:<jti>`. Cada rota protegida descriptografa o token e confere se essa sessão ainda existe. O logout apaga a sessão, e o mesmo token passa a receber `401`.
+
+A senha fica em `admin_users.password` como hash `scrypt`, com salt próprio. Cada `PUT /products/:id` grava em `product_edit_history` o estado anterior, o estado novo e o administrador que editou.
+
+O domínio não importa Express, Prisma, Redis nem PASETO. Os casos de uso falam só com portas. `npm test` falha se a cobertura ficar abaixo de 100%.
 
 ## Como o cache funciona
 
@@ -23,7 +38,7 @@ Escrita:  API ─► grava no Postgres ─► apaga do Redis as chaves afetadas
 ```
 
 - `products:list` guarda a lista e `product:<id>` guarda cada produto.
-- Cada chave expira depois de `CACHE_TTL_SECONDS` (60 segundos por padrão).
+- Cada chave expira depois de `CACHE_TTL_SECONDS` (60 segundos por padrão). O TTL limita o tempo de uma chave esquecida. A escrita não espera esse prazo: ela apaga a chave na hora.
 
 ---
 
@@ -119,7 +134,7 @@ Os dados são mantidos. Para apagá-los também, use `docker compose down -v`.
 | DELETE | `/products/:id` | Remove um produto. Exige login | 204 |
 | GET | `/health` | Verifica o Postgres e o Redis | 200 |
 
-A tabela `admin_users` guarda `login`, `username`, `password` (hash scrypt) e os timestamps. O login devolve um Bearer token PASETO `v4.local`. A sessão correspondente fica no Redis em `auth:session:<jti>`. Sem token válido, criar, atualizar ou remover produto retorna `401`.
+A tabela `admin_users` guarda `login`, `username`, `password` (hash scrypt) e os timestamps. O login devolve um Bearer token PASETO `v4.local` e grava a sessão em `auth:session:<jti>`, com a mesma validade de `TOKEN_TTL_SECONDS`. A rota protegida exige o token e a sessão. Token ausente, token inválido ou sessão já encerrada retornam `401`.
 
 Cada atualização grava um registro em `product_edit_history`, com o estado anterior, o estado novo e o administrador que editou.
 
@@ -195,7 +210,7 @@ Os testes não tocam nos dados de desenvolvimento: usam o banco `cache_aside_tes
 
 ## Organização do código
 
-O projeto segue DDD, com as dependências apontando para o domínio:
+O projeto segue DDD. As dependências apontam para o domínio, e cada camada tem um limite explícito:
 
 ```
 src/
@@ -208,7 +223,7 @@ prisma/              # modelo e migrations
 k8s/                 # manifests do Kubernetes
 ```
 
-O domínio não conhece Express, Prisma nem Redis. Os casos de uso falam com as portas `ProductRepository`, `ProductCache`, `AdminUserRepository`, `PasswordHasher`, `TokenService` e `AuthSessionStore`, e a infraestrutura as implementa.
+O domínio não conhece Express, Prisma, Redis nem PASETO. Os casos de uso falam com as portas `ProductRepository`, `ProductCache`, `AdminUserRepository`, `PasswordHasher`, `TokenService` e `AuthSessionStore`, e a infraestrutura as implementa.
 
 ---
 
