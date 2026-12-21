@@ -9,6 +9,6 @@ resources:
   - hpa.yaml
   - pdb.yaml
 images:
-  # Troque newName/newTag ao publicar a imagem em um registry.
+  # newName e newTag são atualizados pelo workflow de CI a cada publicação.
   - name: cache-aside-api
     newTag: 1.0.0

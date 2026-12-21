@@ -58,7 +58,7 @@ A API fica em `http://localhost:8090`. O Secret fica fora do Git; use uma senha 
 
 Com `kubectl`, a API pode reiniciar uma vez na primeira subida, até a migration terminar. Com o Argo CD, a ordem é garantida por sync waves.
 
-Para publicar uma nova versão, gere a imagem com outra tag e atualize `newTag` em `k8s/kustomization.yaml`. Sem Argo CD, apague o Job antes de reaplicar: `kubectl -n cache-aside delete job migrate`.
+As novas versões são publicadas pelo CI (ver abaixo). Sem Argo CD, apague o Job antes de reaplicar: `kubectl -n cache-aside delete job migrate`.
 
 ```bash
 kubectl -n cache-aside get pods,svc,hpa
@@ -72,7 +72,13 @@ Envie o projeto para um repositório Git, ajuste `repoURL` em `argocd/applicatio
 kubectl apply -f argocd/application.yaml
 ```
 
-Em um cluster remoto, publique também a imagem em um registry e defina `newName` em `k8s/kustomization.yaml`.
+A imagem vem do registry do GitHub, publicada pelo CI.
+
+## CI/CD
+
+O workflow `.github/workflows/ci.yml` roda typecheck e testes em pull requests e em pushes na `main`. Na `main`, se tudo passar, ele publica a imagem em `ghcr.io/maiconwpassos/cache-aside-pattern` com a tag do commit e atualiza `k8s/kustomization.yaml`. O Argo CD percebe a mudança e atualiza o cluster.
+
+O workflow faz commits na `main`; rode `git pull` antes de continuar trabalhando. Para voltar a uma versão anterior, reverta o commit "Publica imagem".
 
 ## Desenvolvimento local
 
