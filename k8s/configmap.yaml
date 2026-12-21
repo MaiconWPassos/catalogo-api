@@ -5,5 +5,9 @@ metadata:
 data:
   PORT: "3000"
   NODE_ENV: production
-  REDIS_URL: redis://redis:6379
+  # Postgres e Redis ficam fora do cluster. No Docker Desktop, host.docker.internal
+  # é a própria máquina (docker-compose). Em produção, use os endereços gerenciados.
+  POSTGRES_HOST: host.docker.internal
+  POSTGRES_PORT: "5432"
+  REDIS_URL: redis://host.docker.internal:6379
   CACHE_TTL_SECONDS: "60"

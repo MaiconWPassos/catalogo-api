@@ -42,16 +42,19 @@ Na subida, a API aplica as migrations do Prisma e faz o seed inicial se a tabela
 
 Os manifests ficam em `k8s/` (Kustomize). O Service distribui o tráfego entre as réplicas da API e o HPA mantém de 2 a 6 réplicas, com alvo de 70% de CPU. Migration e seed rodam em um Job, não em cada réplica.
 
+O Postgres e o Redis ficam fora do cluster, como em produção. Localmente, são os do `docker-compose`, acessados por `host.docker.internal`. Os endereços ficam em `k8s/configmap.yaml` e as credenciais no Secret `postgres-credentials`.
+
 Pré-requisitos: um cluster (ex.: Docker Desktop) e o metrics-server. No Docker Desktop, o metrics-server precisa do argumento `--kubelet-insecure-tls`.
 
 ```bash
+docker compose up -d postgres redis
 docker build -t cache-aside-api:1.0.0 .
 kubectl apply -f k8s/namespace.yaml
 kubectl -n cache-aside create secret generic postgres-credentials --from-literal=POSTGRES_USER=app --from-literal=POSTGRES_PASSWORD=app --from-literal=POSTGRES_DB=cache_aside
 kubectl apply -k k8s
 ```
 
-A API fica em `http://localhost:8090`. O Secret fica fora do Git; use uma senha forte fora do ambiente local, só com caracteres seguros para URL. Trocar o Secret não altera a senha de um banco já criado.
+A API fica em `http://localhost:8090`. O Secret fica fora do Git; use uma senha forte fora do ambiente local, só com caracteres seguros para URL. Usuário, senha e banco do Secret precisam ser os mesmos do Postgres externo. Depois de mudar o Secret ou o ConfigMap, reinicie a API: `kubectl -n cache-aside rollout restart deployment api`.
 
 Com `kubectl`, a API pode reiniciar uma vez na primeira subida, até a migration terminar. Com o Argo CD, a ordem é garantida por sync waves.
 
