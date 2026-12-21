@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+data:
+  PORT: "3000"
+  NODE_ENV: production
+  REDIS_URL: redis://redis:6379
+  CACHE_TTL_SECONDS: "60"

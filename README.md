@@ -1,0 +1,141 @@
+# Cache-aside
+
+API básica em Node.js, TypeScript e Express com Postgres como fonte da verdade e Redis no padrão **cache-aside**. O acesso ao Postgres é feito com Prisma.
+
+## Como funciona
+
+1. A leitura tenta o Redis primeiro.
+2. Em caso de *cache miss*, a API consulta o Postgres via Prisma e grava o resultado no Redis com TTL.
+3. Escritas (criar, atualizar, excluir) persistem no Postgres e invalidam as chaves afetadas.
+
+O header `X-Cache` indica se a resposta veio de `cache` ou `database`.
+
+## Arquitetura DDD
+
+```
+src/
+  domain/            # entidades, regras e portas
+  application/       # casos de uso e cache-aside
+  infrastructure/    # Prisma, Redis e adapters
+  presentation/      # HTTP, rotas, controllers e docs
+  main/              # composition root
+prisma/
+  schema.prisma      # modelo e migrations
+  generated/         # client gerado pelo Prisma (não versionado)
+```
+
+O domínio não depende de Express, Prisma ou Redis. Os casos de uso orquestram o cache-aside usando as portas `ProductRepository` e `ProductCache`. A infraestrutura implementa essas portas, e a apresentação só traduz HTTP.
+
+## Subir tudo com Docker
+
+```bash
+docker compose up --build
+```
+
+A API fica em `http://localhost:3000`.
+A documentação interativa do Scalar fica em `http://localhost:3000/docs`.
+O documento OpenAPI fica em `http://localhost:3000/openapi.json`.
+
+Na subida, a API aplica as migrations do Prisma e faz o seed inicial se a tabela estiver vazia.
+
+## Kubernetes
+
+Os manifests ficam em `k8s/` (Kustomize). O Service distribui o tráfego entre as réplicas da API e o HPA mantém de 2 a 6 réplicas, com alvo de 70% de CPU. Migration e seed rodam em um Job, não em cada réplica.
+
+Pré-requisitos: um cluster (ex.: Docker Desktop) e o metrics-server. No Docker Desktop, o metrics-server precisa do argumento `--kubelet-insecure-tls`.
+
+```bash
+docker build -t cache-aside-api:1.0.0 .
+kubectl apply -f k8s/namespace.yaml
+kubectl -n cache-aside create secret generic postgres-credentials --from-literal=POSTGRES_USER=app --from-literal=POSTGRES_PASSWORD=app --from-literal=POSTGRES_DB=cache_aside
+kubectl apply -k k8s
+```
+
+A API fica em `http://localhost:8090`. O Secret fica fora do Git; use uma senha forte fora do ambiente local, só com caracteres seguros para URL. Trocar o Secret não altera a senha de um banco já criado.
+
+Com `kubectl`, a API pode reiniciar uma vez na primeira subida, até a migration terminar. Com o Argo CD, a ordem é garantida por sync waves.
+
+Para publicar uma nova versão, gere a imagem com outra tag e atualize `newTag` em `k8s/kustomization.yaml`. Sem Argo CD, apague o Job antes de reaplicar: `kubectl -n cache-aside delete job migrate`.
+
+```bash
+kubectl -n cache-aside get pods,svc,hpa
+```
+
+### Argo CD
+
+Envie o projeto para um repositório Git, ajuste `repoURL` em `argocd/application.yaml` e aplique:
+
+```bash
+kubectl apply -f argocd/application.yaml
+```
+
+Em um cluster remoto, publique também a imagem em um registry e defina `newName` em `k8s/kustomization.yaml`.
+
+## Desenvolvimento local
+
+Suba só as dependências:
+
+```bash
+docker compose up postgres redis
+```
+
+Copie o ambiente e instale as dependências:
+
+```bash
+cp .env.example .env
+npm install
+npx prisma migrate deploy
+npm run dev
+```
+
+## Testes
+
+Cada teste fica ao lado do módulo que cobre. A pasta `tests/` guarda só o ambiente compartilhado: banco de teste, Redis, cliente HTTP e os mocks de `Request`, `Response` e casos de uso.
+
+Os testes usam um banco Postgres separado (`cache_aside_test`) e o Redis no database `1`, para não misturar com os dados de desenvolvimento. O setup global cria esse banco e aplica as migrations do Prisma.
+
+```bash
+docker compose up postgres redis
+npm test
+```
+
+O `npm test` também mede a cobertura e falha se ela ficar abaixo de 100%.
+
+Para acompanhar só os testes regressivos do cache-aside e da API:
+
+```bash
+npm run test:regression
+```
+
+## Endpoints
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| GET | `/docs` | Documentação interativa (Scalar) |
+| GET | `/openapi.json` | Especificação OpenAPI |
+| GET | `/health` | Saúde da API, Postgres e Redis |
+| GET | `/products` | Lista produtos (cache-aside) |
+| GET | `/products/:id` | Busca um produto (cache-aside) |
+| POST | `/products` | Cria um produto |
+| PUT | `/products/:id` | Atualiza um produto |
+| DELETE | `/products/:id` | Remove um produto |
+
+### Exemplos
+
+```bash
+curl http://localhost:3000/health
+curl -i http://localhost:3000/products
+curl -i http://localhost:3000/products/1
+
+curl -X POST http://localhost:3000/products \
+  -H "Content-Type: application/json" \
+  -d "{\"name\":\"Headset\",\"description\":\"Áudio 7.1\",\"price\":299.9}"
+
+curl -X PUT http://localhost:3000/products/1 \
+  -H "Content-Type: application/json" \
+  -d "{\"price\":319.9}"
+
+curl -X DELETE http://localhost:3000/products/1
+```
+
+Na segunda chamada de `GET /products` ou `GET /products/:id`, o header `X-Cache` deve mudar de `database` para `cache`.

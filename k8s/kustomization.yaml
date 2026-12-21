@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cache-aside
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - postgres.yaml
+  - redis.yaml
+  - migrate-job.yaml
+  - api.yaml
+  - hpa.yaml
+  - pdb.yaml
+images:
+  # Troque newName/newTag ao publicar a imagem em um registry.
+  - name: cache-aside-api
+    newTag: 1.0.0
