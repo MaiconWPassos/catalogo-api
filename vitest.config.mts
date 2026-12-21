@@ -17,7 +17,12 @@ export default defineConfig({
       exclude: [
         "src/**/*.test.ts",
         "src/application/product/ProductCache.ts",
+        "src/application/auth/AuthSessionStore.ts",
+        "src/application/auth/PasswordHasher.ts",
+        "src/application/auth/TokenService.ts",
         "src/domain/product/ProductRepository.ts",
+        "src/domain/product/ProductEditHistoryRepository.ts",
+        "src/domain/admin/AdminUserRepository.ts",
       ],
       thresholds: {
         statements: 100,

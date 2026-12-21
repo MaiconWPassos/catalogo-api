@@ -3,9 +3,11 @@ import { CreateProductUseCase } from "../../../application/product/CreateProduct
 import { DeleteProductUseCase } from "../../../application/product/DeleteProductUseCase";
 import { GetProductUseCase } from "../../../application/product/GetProductUseCase";
 import { ListProductsUseCase } from "../../../application/product/ListProductsUseCase";
+import { ListProductEditHistoryUseCase } from "../../../application/product/ListProductEditHistoryUseCase";
 import { UpdateProductUseCase } from "../../../application/product/UpdateProductUseCase";
 import { CreateProductProps, UpdateProductProps } from "../../../domain/product/Product";
 import { HttpError } from "../middleware/errorHandler";
+import { AuthenticatedRequest } from "../middleware/requireAuth";
 
 export class ProductController {
   constructor(
@@ -13,7 +15,8 @@ export class ProductController {
     private readonly getProduct: GetProductUseCase,
     private readonly createProduct: CreateProductUseCase,
     private readonly updateProduct: UpdateProductUseCase,
-    private readonly deleteProduct: DeleteProductUseCase
+    private readonly deleteProduct: DeleteProductUseCase,
+    private readonly listProductEditHistory: ListProductEditHistoryUseCase
   ) {}
 
   list = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -47,11 +50,24 @@ export class ProductController {
 
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      const admin = (req as AuthenticatedRequest).admin;
       const product = await this.updateProduct.execute(
         parseId(req.params.id),
-        parseUpdateInput(req.body)
+        parseUpdateInput(req.body),
+        admin.adminUserId
       );
       res.json(product);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  history = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const entries = await this.listProductEditHistory.execute(
+        parseId(req.params.id)
+      );
+      res.json(entries);
     } catch (error) {
       next(error);
     }

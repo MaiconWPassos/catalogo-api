@@ -4,7 +4,7 @@ import {
   connectDatabase,
   disconnectDatabase,
 } from "../infrastructure/persistence/prisma";
-import { seedProducts } from "../infrastructure/persistence/seed";
+import { seedDatabase } from "../infrastructure/persistence/seed";
 import { createApp } from "../presentation/http/app";
 
 export interface ServerDeps {
@@ -12,7 +12,7 @@ export interface ServerDeps {
   connectRedis: () => Promise<void>;
   disconnectDatabase: () => Promise<void>;
   disconnectRedis: () => Promise<void>;
-  seedProducts: () => Promise<void>;
+  seedDatabase: () => Promise<void>;
   createApp: typeof createApp;
 }
 
@@ -21,7 +21,7 @@ export const defaultDeps: ServerDeps = {
   connectRedis,
   disconnectDatabase,
   disconnectRedis,
-  seedProducts,
+  seedDatabase,
   createApp,
 };
 
@@ -49,7 +49,7 @@ export async function waitForDependencies(
 
 export async function startServer(deps: ServerDeps = defaultDeps): Promise<void> {
   await waitForDependencies(20, 1500, deps);
-  await deps.seedProducts();
+  await deps.seedDatabase();
 
   const app = deps.createApp();
   const port = Number(process.env.PORT ?? env.port);

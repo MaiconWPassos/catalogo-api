@@ -1,5 +1,9 @@
 import { NextFunction, Request, Response } from "express";
 import {
+  InvalidCredentialsError,
+  UnauthorizedError,
+} from "../../../domain/admin/AdminUserErrors";
+import {
   InvalidProductError,
   ProductNotFoundError,
 } from "../../../domain/product/ProductErrors";
@@ -32,6 +36,14 @@ export function errorHandler(
 
   if (error instanceof ProductNotFoundError) {
     res.status(404).json({ error: error.message });
+    return;
+  }
+
+  if (
+    error instanceof InvalidCredentialsError ||
+    error instanceof UnauthorizedError
+  ) {
+    res.status(401).json({ error: error.message });
     return;
   }
 

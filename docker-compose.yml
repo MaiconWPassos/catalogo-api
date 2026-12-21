@@ -40,6 +40,8 @@ services:
       DATABASE_URL: postgresql://app:app@postgres:5432/cache_aside
       REDIS_URL: redis://redis:6379
       CACHE_TTL_SECONDS: 60
+      PASETO_LOCAL_KEY: d8eb9958256949facb241084e5102c1cb77b53baf97a65f3ea3cc983f3ff1a08
+      TOKEN_TTL_SECONDS: 3600
     depends_on:
       postgres:
         condition: service_healthy

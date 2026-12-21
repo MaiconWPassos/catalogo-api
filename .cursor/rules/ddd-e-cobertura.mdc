@@ -1,0 +1,8 @@
+---
+description: Seguir DDD e garantir cobertura de 100% nos testes
+alwaysApply: true
+---
+
+Siga as instruções em `AGENTS.md`.
+
+Antes de encerrar qualquer alteração de código, rode `npm test` e só conclua com 100% de cobertura. Mantenha o DDD: o domínio não conhece Express, Prisma, Redis ou PASETO; casos de uso falam só com portas; a infraestrutura implementa essas portas.

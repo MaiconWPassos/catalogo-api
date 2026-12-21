@@ -16,8 +16,11 @@ describe("Documentação", () => {
     expect(response.status).toBe(200);
     expect(response.body.openapi).toBe("3.1.0");
     expect(response.body.paths["/health"]).toBeDefined();
+    expect(response.body.paths["/auth/login"]).toBeDefined();
     expect(response.body.paths["/products"]).toBeDefined();
     expect(response.body.paths["/products/{id}"]).toBeDefined();
+    expect(response.body.paths["/products/{id}/history"]).toBeDefined();
+    expect(response.body.components.securitySchemes.bearerAuth).toBeDefined();
     expect(
       response.body.paths["/products"].get.responses["200"].headers["X-Cache"]
     ).toBeDefined();

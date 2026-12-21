@@ -13,7 +13,7 @@ describe("server", () => {
       connectRedis: vi.fn().mockResolvedValue(undefined),
       disconnectDatabase: vi.fn().mockResolvedValue(undefined),
       disconnectRedis: vi.fn().mockResolvedValue(undefined),
-      seedProducts: vi.fn().mockResolvedValue(undefined),
+      seedDatabase: vi.fn().mockResolvedValue(undefined),
       createApp: vi.fn().mockReturnValue({
         listen: (_port: number, callback: () => void) => {
           callback();
@@ -31,7 +31,7 @@ describe("server", () => {
     const originalCreateApp = defaultDeps.createApp;
     const originalDisconnectDatabase = defaultDeps.disconnectDatabase;
     const originalDisconnectRedis = defaultDeps.disconnectRedis;
-    const originalSeedProducts = defaultDeps.seedProducts;
+    const originalSeedDatabase = defaultDeps.seedDatabase;
     const originalConnectDatabase = defaultDeps.connectDatabase;
     const originalConnectRedis = defaultDeps.connectRedis;
 
@@ -39,7 +39,7 @@ describe("server", () => {
     defaultDeps.connectRedis = deps.connectRedis;
     defaultDeps.disconnectDatabase = deps.disconnectDatabase;
     defaultDeps.disconnectRedis = deps.disconnectRedis;
-    defaultDeps.seedProducts = deps.seedProducts;
+    defaultDeps.seedDatabase = deps.seedDatabase;
     defaultDeps.createApp = deps.createApp as never;
 
     await startServer();
@@ -55,7 +55,7 @@ describe("server", () => {
     defaultDeps.createApp = originalCreateApp;
     defaultDeps.disconnectDatabase = originalDisconnectDatabase;
     defaultDeps.disconnectRedis = originalDisconnectRedis;
-    defaultDeps.seedProducts = originalSeedProducts;
+    defaultDeps.seedDatabase = originalSeedDatabase;
     defaultDeps.connectDatabase = originalConnectDatabase;
     defaultDeps.connectRedis = originalConnectRedis;
     process.env.PORT = previousPort;
@@ -91,7 +91,7 @@ describe("server", () => {
       connectRedis: vi.fn().mockResolvedValue(undefined),
       disconnectDatabase: vi.fn().mockResolvedValue(undefined),
       disconnectRedis: vi.fn().mockResolvedValue(undefined),
-      seedProducts: vi.fn().mockResolvedValue(undefined),
+      seedDatabase: vi.fn().mockResolvedValue(undefined),
       createApp: vi.fn().mockReturnValue({
         listen: (port: number, callback: () => void) => {
           expect(port).toBe(3000);

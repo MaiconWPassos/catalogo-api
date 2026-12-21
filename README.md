@@ -1,6 +1,6 @@
 # Cache-aside
 
-API de produtos em Node.js, TypeScript e Express que demonstra o padrão **cache-aside**: o Postgres é a fonte da verdade e o Redis guarda as leituras por um tempo curto.
+API de produtos em Node.js, TypeScript e Express que demonstra o padrão **cache-aside**: o Postgres é a fonte da verdade e o Redis guarda as leituras por um tempo curto. Escritas de produto exigem login de administrador com token PASETO criptografado e sessão no Redis.
 
 ## Índice
 
@@ -34,7 +34,7 @@ Escolha uma das opções. Nenhuma precisa de Kubernetes.
 | Opção | Quando usar | Precisa de |
 | --- | --- | --- |
 | [A. Tudo no Docker](#opção-a-tudo-no-docker) | Só quer ver a API funcionando | Docker |
-| [B. API no Node](#opção-b-api-no-node) | Vai mexer no código | Docker e Node.js 20 ou mais novo |
+| [B. API no Node](#opção-b-api-no-node) | Vai mexer no código | Docker e Node.js 22 ou mais novo |
 
 As duas usam a porta 3000, então não rode as duas ao mesmo tempo.
 
@@ -80,7 +80,7 @@ Sobe o Postgres, o Redis e a API.
 | http://localhost:3000/health | Situação da API, do Postgres e do Redis |
 | http://localhost:3000/openapi.json | Especificação OpenAPI |
 
-Ao iniciar, a API aplica as migrations e, se a tabela estiver vazia, cadastra três produtos de exemplo.
+Ao iniciar, a API aplica as migrations e, se as tabelas estiverem vazias, cadastra três produtos de exemplo e o administrador `admin` / `admin123`.
 
 ### Parar
 
@@ -99,6 +99,8 @@ Os dados são mantidos. Para apagá-los também, use `docker compose down -v`.
 | `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `localhost`, `5432`, `app`, `app`, `cache_aside` | Usadas pela API quando não há `DATABASE_URL` |
 | `REDIS_URL` | `redis://localhost:6379` | Conexão com o Redis |
 | `CACHE_TTL_SECONDS` | `60` | Tempo de vida do cache, em segundos |
+| `PASETO_LOCAL_KEY` | chave local de 64 hex | Chave simétrica do PASETO `v4.local`. Em outros ambientes, gere uma chave própria |
+| `TOKEN_TTL_SECONDS` | `3600` | Validade do token e da sessão no Redis, em segundos |
 
 ---
 
@@ -106,12 +108,20 @@ Os dados são mantidos. Para apagá-los também, use `docker compose down -v`.
 
 | Método | Rota | Descrição | Sucesso |
 | --- | --- | --- | --- |
+| POST | `/auth/login` | Autentica um administrador | 200 |
+| GET | `/auth/me` | Retorna o administrador autenticado | 200 |
+| POST | `/auth/logout` | Encerra a sessão no Redis | 204 |
 | GET | `/products` | Lista produtos, com cache | 200 |
 | GET | `/products/:id` | Busca um produto, com cache | 200 |
-| POST | `/products` | Cria um produto | 201 |
-| PUT | `/products/:id` | Atualiza os campos enviados | 200 |
-| DELETE | `/products/:id` | Remove um produto | 204 |
+| POST | `/products` | Cria um produto. Exige login | 201 |
+| PUT | `/products/:id` | Atualiza os campos enviados. Exige login | 200 |
+| GET | `/products/:id/history` | Lista o histórico de edição. Exige login | 200 |
+| DELETE | `/products/:id` | Remove um produto. Exige login | 204 |
 | GET | `/health` | Verifica o Postgres e o Redis | 200 |
+
+A tabela `admin_users` guarda `login`, `username`, `password` (hash scrypt) e os timestamps. O login devolve um Bearer token PASETO `v4.local`. A sessão correspondente fica no Redis em `auth:session:<jti>`. Sem token válido, criar, atualizar ou remover produto retorna `401`.
+
+Cada atualização grava um registro em `product_edit_history`, com o estado anterior, o estado novo e o administrador que editou.
 
 Campos do produto:
 
@@ -121,7 +131,7 @@ Campos do produto:
 | `description` | Opcional |
 | `price` | Obrigatório ao criar, maior ou igual a zero |
 
-Dados inválidos retornam `400` e produto inexistente retorna `404`, no formato `{"error": "mensagem"}`.
+Dados inválidos retornam `400`, falha de login ou token ausente retornam `401` e produto inexistente retorna `404`, no formato `{"error": "mensagem"}`.
 
 ### Ver o cache em ação
 
@@ -136,18 +146,30 @@ curl -i http://localhost:3000/products
 Comandos para Bash. No Windows, use o Git Bash ou teste direto em `/docs`.
 
 ```bash
+# Login
+TOKEN=$(curl -s -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"login":"admin","password":"admin123"}' | jq -r .token)
+
 # Criar
 curl -X POST http://localhost:3000/products \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"name":"Headset","description":"7.1","price":299.9}'
 
 # Atualizar só o preço
 curl -X PUT http://localhost:3000/products/1 \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"price":319.9}'
 
+# Histórico de edição
+curl http://localhost:3000/products/1/history \
+  -H "Authorization: Bearer $TOKEN"
+
 # Remover
-curl -X DELETE http://localhost:3000/products/1
+curl -X DELETE http://localhost:3000/products/1 \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ---
@@ -186,7 +208,7 @@ prisma/              # modelo e migrations
 k8s/                 # manifests do Kubernetes
 ```
 
-O domínio não conhece Express, Prisma nem Redis. Os casos de uso falam com as portas `ProductRepository` e `ProductCache`, e a infraestrutura as implementa.
+O domínio não conhece Express, Prisma nem Redis. Os casos de uso falam com as portas `ProductRepository`, `ProductCache`, `AdminUserRepository`, `PasswordHasher`, `TokenService` e `AuthSessionStore`, e a infraestrutura as implementa.
 
 ---
 
@@ -236,7 +258,7 @@ Como os bancos são os mesmos, **os dados e o cache são compartilhados** entre 
 | `pdb.yaml` | Proteção durante manutenções |
 | `kustomization.yaml` | Junta tudo e define a versão da imagem |
 
-O Secret `postgres-credentials` não está na lista porque **não vai para o Git**. Ele é criado à mão no passo a passo abaixo.
+Os Secrets `postgres-credentials` e `api-secrets` não estão na lista porque **não vão para o Git**. Eles são criados à mão no passo a passo abaixo.
 
 ### Como cada comportamento funciona
 
@@ -266,14 +288,15 @@ A última não usa `/health` de propósito: reiniciar a API não conserta um ban
    docker compose up -d postgres redis
    ```
 
-2. Crie o namespace e o Secret do banco. Os valores precisam ser os mesmos do Postgres:
+2. Crie o namespace e os Secrets. Os valores do banco precisam ser os mesmos do Postgres:
 
    ```bash
    kubectl apply -f k8s/namespace.yaml
    kubectl -n cache-aside create secret generic postgres-credentials --from-literal=POSTGRES_USER=app --from-literal=POSTGRES_PASSWORD=app --from-literal=POSTGRES_DB=cache_aside
+   kubectl -n cache-aside create secret generic api-secrets --from-literal=PASETO_LOCAL_KEY=d8eb9958256949facb241084e5102c1cb77b53baf97a65f3ea3cc983f3ff1a08
    ```
 
-   `app` serve só para o ambiente local. Em outros, use uma senha forte, com caracteres seguros para URL.
+   `app` e a chave PASETO de exemplo servem só para o ambiente local. Em outros, use uma senha forte, com caracteres seguros para URL, e uma chave PASETO própria de 64 caracteres hexadecimais.
 
 3. Na pasta do repositório [infra-k8s](https://github.com/MaiconWPassos/infra-k8s), crie o Gateway e as Applications:
 
@@ -309,7 +332,7 @@ kubectl -n cache-aside rollout restart deployment api
 | Sintoma | Causa provável | O que fazer |
 | --- | --- | --- |
 | Pods da API reiniciando ou nunca prontos | Postgres ou Redis parados | `docker compose up -d postgres redis` |
-| `CreateContainerConfigError` | Falta o Secret | Refaça o passo 2 |
+| `CreateContainerConfigError` | Falta um Secret | Refaça o passo 2 |
 | `api.localhost` retorna 404 | A rota ainda não foi criada | Veja se a Application `cache-aside` está `Synced` |
 | `api.localhost` não conecta | Gateway fora do ar ou porta 80 ocupada | `kubectl -n gateway get gateway` |
 | HPA mostra `<unknown>` | Métricas indisponíveis | Aguarde um ou dois minutos e confira `kubectl top nodes` |

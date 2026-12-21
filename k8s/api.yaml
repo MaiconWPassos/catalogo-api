@@ -52,6 +52,7 @@ spec:
           envFrom:
             - configMapRef: { name: api-config }
             - secretRef: { name: postgres-credentials }
+            - secretRef: { name: api-secrets }
           env:
             - name: DATABASE_URL
               value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)

@@ -6,7 +6,9 @@ import {
 } from "../src/infrastructure/persistence/prisma";
 
 export async function resetTestState(): Promise<void> {
-  await prisma.$executeRawUnsafe("TRUNCATE products RESTART IDENTITY CASCADE");
+  await prisma.$executeRawUnsafe(
+    "TRUNCATE products, admin_users, product_edit_history RESTART IDENTITY CASCADE"
+  );
   await redis.flushDb();
 }
 

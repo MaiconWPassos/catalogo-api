@@ -1,3 +1,4 @@
+import { ScryptPasswordHasher } from "../auth/ScryptPasswordHasher";
 import { prisma } from "./prisma";
 
 const DEFAULT_PRODUCTS = [
@@ -18,6 +19,27 @@ const DEFAULT_PRODUCTS = [
   },
 ];
 
+export const DEFAULT_ADMIN = {
+  login: "admin",
+  username: "Administrador",
+  password: "admin123",
+};
+
+export async function seedAdminUser(): Promise<void> {
+  const count = await prisma.adminUser.count();
+
+  if (count === 0) {
+    const hasher = new ScryptPasswordHasher();
+    await prisma.adminUser.create({
+      data: {
+        login: DEFAULT_ADMIN.login,
+        username: DEFAULT_ADMIN.username,
+        password: await hasher.hash(DEFAULT_ADMIN.password),
+      },
+    });
+  }
+}
+
 export async function seedProducts(): Promise<void> {
   const count = await prisma.product.count();
 
@@ -26,4 +48,9 @@ export async function seedProducts(): Promise<void> {
       data: DEFAULT_PRODUCTS,
     });
   }
+}
+
+export async function seedDatabase(): Promise<void> {
+  await seedAdminUser();
+  await seedProducts();
 }

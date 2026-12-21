@@ -5,6 +5,10 @@ import {
   createResponse,
 } from "../../../../tests/helpers/http";
 import {
+  InvalidCredentialsError,
+  UnauthorizedError,
+} from "../../../domain/admin/AdminUserErrors";
+import {
   InvalidProductError,
   ProductNotFoundError,
 } from "../../../domain/product/ProductErrors";
@@ -26,6 +30,13 @@ describe("errorHandler", () => {
 
     errorHandler(new ProductNotFoundError(), req, res, next);
     expect(res.statusCode).toBe(404);
+
+    errorHandler(new InvalidCredentialsError(), req, res, next);
+    expect(res.statusCode).toBe(401);
+
+    errorHandler(new UnauthorizedError(), req, res, next);
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toEqual({ error: "Não autenticado" });
 
     errorHandler(new Error("boom"), req, res, next);
     expect(res.statusCode).toBe(500);

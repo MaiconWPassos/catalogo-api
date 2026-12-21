@@ -40,6 +40,8 @@ describe("env", () => {
     delete process.env.POSTGRES_DB;
     delete process.env.REDIS_URL;
     delete process.env.CACHE_TTL_SECONDS;
+    delete process.env.PASETO_LOCAL_KEY;
+    delete process.env.TOKEN_TTL_SECONDS;
 
     const { env } = await import("./env");
 
@@ -50,6 +52,28 @@ describe("env", () => {
     );
     expect(env.redisUrl).toBe("redis://localhost:6379");
     expect(env.cacheTtlSeconds).toBe(60);
+    expect(env.pasetoLocalKey).toEqual(
+      Buffer.from(
+        "d8eb9958256949facb241084e5102c1cb77b53baf97a65f3ea3cc983f3ff1a08",
+        "hex"
+      )
+    );
+    expect(env.tokenTtlSeconds).toBe(3600);
+  });
+
+  it("rejeita chave PASETO inválida", async () => {
+    vi.doMock("dotenv", () => ({
+      default: { config: vi.fn() },
+    }));
+
+    process.env.PASETO_LOCAL_KEY = "chave-invalida";
+
+    await expect(import("./env")).rejects.toThrow(
+      "PASETO_LOCAL_KEY deve ter 64 caracteres hexadecimais"
+    );
+
+    process.env.PASETO_LOCAL_KEY =
+      "d8eb9958256949facb241084e5102c1cb77b53baf97a65f3ea3cc983f3ff1a08";
   });
 
   it("usa DATABASE_URL quando ela está definida", async () => {

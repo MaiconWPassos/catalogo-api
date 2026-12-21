@@ -39,7 +39,7 @@ export function createOpenApiDocument() {
       title: "Cache-aside API",
       version: "1.0.0",
       description:
-        "API de produtos com Postgres como fonte da verdade e Redis no padrão cache-aside. Leituras tentam o Redis primeiro; escritas persistem no banco e invalidam o cache.",
+        "API de produtos com Postgres como fonte da verdade e Redis no padrão cache-aside. Leituras tentam o Redis primeiro; escritas exigem login de admin com Bearer PASETO e sessão no Redis.",
     },
     servers: [
       {
@@ -49,6 +49,7 @@ export function createOpenApiDocument() {
     ],
     tags: [
       { name: "Health", description: "Saúde da aplicação e das dependências" },
+      { name: "Auth", description: "Login de administradores com PASETO e Redis" },
       { name: "Products", description: "CRUD de produtos com cache-aside" },
     ],
     paths: {
@@ -69,6 +70,97 @@ export function createOpenApiDocument() {
             },
             "500": {
               description: "Falha ao consultar Postgres ou Redis",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+          },
+        },
+      },
+      "/auth/login": {
+        post: {
+          tags: ["Auth"],
+          summary: "Autentica um administrador",
+          description:
+            "Valida login e senha, emite um token PASETO v4.local criptografado e grava a sessão no Redis.",
+          operationId: "loginAdmin",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/Login" },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description: "Login realizado",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/LoginResponse" },
+                },
+              },
+            },
+            "400": {
+              description: "Payload inválido",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+            "401": {
+              description: "Credenciais inválidas",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+          },
+        },
+      },
+      "/auth/me": {
+        get: {
+          tags: ["Auth"],
+          summary: "Retorna o administrador autenticado",
+          operationId: "getAuthenticatedAdmin",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "200": {
+              description: "Administrador autenticado",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/AdminUser" },
+                },
+              },
+            },
+            "401": {
+              description: "Token ausente, inválido ou sessão expirada",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+          },
+        },
+      },
+      "/auth/logout": {
+        post: {
+          tags: ["Auth"],
+          summary: "Encerra a sessão",
+          description: "Remove a sessão do Redis. O token deixa de ser aceito.",
+          operationId: "logoutAdmin",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "204": {
+              description: "Sessão encerrada",
+            },
+            "401": {
+              description: "Token ausente, inválido ou sessão expirada",
               content: {
                 "application/json": {
                   schema: { $ref: "#/components/schemas/Error" },
@@ -106,8 +198,9 @@ export function createOpenApiDocument() {
           tags: ["Products"],
           summary: "Cria um produto",
           description:
-            "Persiste o produto no Postgres e invalida o cache da listagem.",
+            "Persiste o produto no Postgres e invalida o cache da listagem. Exige Bearer token de administrador.",
           operationId: "createProduct",
+          security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
             content: {
@@ -127,6 +220,14 @@ export function createOpenApiDocument() {
             },
             "400": {
               description: "Payload inválido",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+            "401": {
+              description: "Não autenticado",
               content: {
                 "application/json": {
                   schema: { $ref: "#/components/schemas/Error" },
@@ -178,8 +279,9 @@ export function createOpenApiDocument() {
           tags: ["Products"],
           summary: "Atualiza um produto",
           description:
-            "Atualiza o produto no Postgres e invalida o cache do item e da listagem.",
+            "Atualiza o produto no Postgres, grava o histórico de edição com o administrador autenticado e invalida o cache do item e da listagem. Exige Bearer token de administrador.",
           operationId: "updateProduct",
+          security: [{ bearerAuth: [] }],
           parameters: [{ $ref: "#/components/parameters/ProductId" }],
           requestBody: {
             required: true,
@@ -206,6 +308,14 @@ export function createOpenApiDocument() {
                 },
               },
             },
+            "401": {
+              description: "Não autenticado",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
             "404": {
               description: "Produto não encontrado",
               content: {
@@ -220,8 +330,9 @@ export function createOpenApiDocument() {
           tags: ["Products"],
           summary: "Remove um produto",
           description:
-            "Remove o produto do Postgres e invalida o cache do item e da listagem.",
+            "Remove o produto do Postgres e invalida o cache do item e da listagem. Exige Bearer token de administrador.",
           operationId: "deleteProduct",
+          security: [{ bearerAuth: [] }],
           parameters: [{ $ref: "#/components/parameters/ProductId" }],
           responses: {
             "204": {
@@ -229,6 +340,62 @@ export function createOpenApiDocument() {
             },
             "400": {
               description: "ID inválido",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+            "401": {
+              description: "Não autenticado",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+            "404": {
+              description: "Produto não encontrado",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+          },
+        },
+      },
+      "/products/{id}/history": {
+        get: {
+          tags: ["Products"],
+          summary: "Lista o histórico de edição",
+          description:
+            "Retorna as edições do produto, com o estado anterior, o estado novo e o administrador que editou. Exige Bearer token.",
+          operationId: "listProductEditHistory",
+          security: [{ bearerAuth: [] }],
+          parameters: [{ $ref: "#/components/parameters/ProductId" }],
+          responses: {
+            "200": {
+              description: "Histórico de edição",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "array",
+                    items: { $ref: "#/components/schemas/ProductEditHistory" },
+                  },
+                },
+              },
+            },
+            "400": {
+              description: "ID inválido",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
+                },
+              },
+            },
+            "401": {
+              description: "Não autenticado",
               content: {
                 "application/json": {
                   schema: { $ref: "#/components/schemas/Error" },
@@ -248,6 +415,14 @@ export function createOpenApiDocument() {
       },
     },
     components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "PASETO",
+          description: "Token PASETO v4.local obtido em POST /auth/login",
+        },
+      },
       parameters: {
         ProductId: {
           name: "id",
@@ -279,6 +454,64 @@ export function createOpenApiDocument() {
             name: { type: "string", minLength: 1, example: "Headset gamer" },
             description: { type: "string", example: "Áudio 7.1 com microfone" },
             price: { type: "number", minimum: 0, example: 319.9 },
+          },
+        },
+        ProductSnapshot: {
+          type: "object",
+          required: ["name", "description", "price"],
+          properties: {
+            name: { type: "string", example: "Headset" },
+            description: { type: "string", example: "Áudio 7.1" },
+            price: { type: "number", example: 299.9 },
+          },
+        },
+        ProductEditHistory: {
+          type: "object",
+          required: ["id", "productId", "previous", "next", "editedBy", "createdAt"],
+          properties: {
+            id: { type: "integer", example: 1 },
+            productId: { type: "integer", example: 1 },
+            previous: { $ref: "#/components/schemas/ProductSnapshot" },
+            next: { $ref: "#/components/schemas/ProductSnapshot" },
+            editedBy: {
+              type: "object",
+              required: ["id", "login", "username"],
+              properties: {
+                id: { type: "integer", example: 1 },
+                login: { type: "string", example: "admin" },
+                username: { type: "string", example: "Administrador" },
+              },
+            },
+            createdAt: { type: "string", format: "date-time" },
+          },
+        },
+        Login: {
+          type: "object",
+          required: ["login", "password"],
+          properties: {
+            login: { type: "string", example: "admin" },
+            password: { type: "string", example: "admin123" },
+          },
+        },
+        AdminUser: {
+          type: "object",
+          required: ["id", "login", "username", "createdAt", "updatedAt"],
+          properties: {
+            id: { type: "integer", example: 1 },
+            login: { type: "string", example: "admin" },
+            username: { type: "string", example: "Administrador" },
+            createdAt: { type: "string", format: "date-time" },
+            updatedAt: { type: "string", format: "date-time" },
+          },
+        },
+        LoginResponse: {
+          type: "object",
+          required: ["token", "tokenType", "expiresIn", "user"],
+          properties: {
+            token: { type: "string", example: "v4.local.xxxxxxxx" },
+            tokenType: { type: "string", example: "Bearer" },
+            expiresIn: { type: "integer", example: 3600 },
+            user: { $ref: "#/components/schemas/AdminUser" },
           },
         },
         Health: {

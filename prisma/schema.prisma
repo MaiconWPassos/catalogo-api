@@ -9,12 +9,43 @@ datasource db {
 }
 
 model Product {
-  id          Int      @id @default(autoincrement())
-  name        String   @db.VarChar(120)
-  description String   @default("")
-  price       Decimal  @db.Decimal(10, 2)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  id          Int                  @id @default(autoincrement())
+  name        String               @db.VarChar(120)
+  description String               @default("")
+  price       Decimal              @db.Decimal(10, 2)
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  editHistory ProductEditHistory[]
 
   @@map("products")
+}
+
+model AdminUser {
+  id           Int                  @id @default(autoincrement())
+  login        String               @unique @db.VarChar(80)
+  username     String               @db.VarChar(120)
+  password     String
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  productEdits ProductEditHistory[]
+
+  @@map("admin_users")
+}
+
+model ProductEditHistory {
+  id                   Int      @id @default(autoincrement())
+  productId            Int      @map("product_id")
+  adminUserId          Int      @map("admin_user_id")
+  previousName         String   @map("previous_name") @db.VarChar(120)
+  previousDescription  String   @map("previous_description")
+  previousPrice        Decimal  @map("previous_price") @db.Decimal(10, 2)
+  newName              String   @map("new_name") @db.VarChar(120)
+  newDescription       String   @map("new_description")
+  newPrice             Decimal  @map("new_price") @db.Decimal(10, 2)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  product              Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  adminUser            AdminUser @relation(fields: [adminUserId], references: [id])
+
+  @@index([productId])
+  @@map("product_edit_history")
 }

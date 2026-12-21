@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cacheKeys } from "../../infrastructure/cache/keys";
 import { redis } from "../../infrastructure/cache/redis";
-import { api, createProduct } from "../../../tests/helpers/api";
+import { api, createProduct, loginAdmin } from "../../../tests/helpers/api";
 
 describe("Regressão do padrão cache-aside", () => {
   it("lista produtos no banco na primeira leitura e no cache na segunda", async () => {
@@ -62,7 +62,11 @@ describe("Regressão do padrão cache-aside", () => {
     await api().get("/products/1");
     await api().get("/products");
 
-    const updated = await api().put("/products/1").send({ price: 319.9 });
+    const token = await loginAdmin();
+    const updated = await api()
+      .put("/products/1")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ price: 319.9 });
     expect(updated.status).toBe(200);
 
     const item = await api().get("/products/1");
@@ -79,7 +83,10 @@ describe("Regressão do padrão cache-aside", () => {
     await api().get("/products/1");
     await api().get("/products");
 
-    const removed = await api().delete("/products/1");
+    const token = await loginAdmin();
+    const removed = await api()
+      .delete("/products/1")
+      .set("Authorization", `Bearer ${token}`);
     expect(removed.status).toBe(204);
 
     const item = await api().get("/products/1");

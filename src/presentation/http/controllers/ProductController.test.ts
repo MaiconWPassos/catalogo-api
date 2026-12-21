@@ -13,14 +13,29 @@ function createController(overrides?: {
   create?: () => Promise<unknown>;
   update?: () => Promise<unknown>;
   remove?: () => Promise<unknown>;
+  history?: () => Promise<unknown>;
 }) {
   return new ProductController(
     createUseCase(overrides?.list) as never,
     createUseCase(overrides?.get) as never,
     createUseCase(overrides?.create) as never,
     createUseCase(overrides?.update) as never,
-    createUseCase(overrides?.remove) as never
+    createUseCase(overrides?.remove) as never,
+    createUseCase(overrides?.history) as never
   );
+}
+
+function authenticatedRequest(
+  overrides: Parameters<typeof createRequest>[0] = {}
+) {
+  const req = createRequest(overrides);
+  (req as { admin?: unknown }).admin = {
+    adminUserId: 1,
+    login: "admin",
+    username: "Administrador",
+    jti: "sessao-1",
+  };
+  return req;
 }
 
 describe("ProductController", () => {
@@ -33,6 +48,7 @@ describe("ProductController", () => {
       create: vi.fn().mockRejectedValue(failure),
       update: vi.fn().mockRejectedValue(failure),
       remove: vi.fn().mockRejectedValue(failure),
+      history: vi.fn().mockRejectedValue(failure),
     });
     const res = createResponse();
 
@@ -44,13 +60,14 @@ describe("ProductController", () => {
       next
     );
     await controller.update(
-      createRequest({ params: { id: "1" }, body: { price: 11 } }),
+      authenticatedRequest({ params: { id: "1" }, body: { price: 11 } }),
       res,
       next
     );
     await controller.remove(createRequest({ params: { id: "1" } }), res, next);
+    await controller.history(createRequest({ params: { id: "1" } }), res, next);
 
-    expect(next).toHaveBeenCalledTimes(5);
+    expect(next).toHaveBeenCalledTimes(6);
   });
 
   it("aceita id em formato de lista", async () => {
@@ -102,27 +119,27 @@ describe("ProductController", () => {
     const res = createResponse();
 
     await controller.update(
-      createRequest({ params: { id: "1" }, body: null }),
+      authenticatedRequest({ params: { id: "1" }, body: null }),
       res,
       next
     );
     await controller.update(
-      createRequest({ params: { id: "1" }, body: { name: "  " } }),
+      authenticatedRequest({ params: { id: "1" }, body: { name: "  " } }),
       res,
       next
     );
     await controller.update(
-      createRequest({ params: { id: "1" }, body: { description: 10 } }),
+      authenticatedRequest({ params: { id: "1" }, body: { description: 10 } }),
       res,
       next
     );
     await controller.update(
-      createRequest({ params: { id: "1" }, body: { price: -5 } }),
+      authenticatedRequest({ params: { id: "1" }, body: { price: -5 } }),
       res,
       next
     );
     await controller.update(
-      createRequest({
+      authenticatedRequest({
         params: { id: "1" },
         body: { name: "  Mouse  ", description: "Sem fio" },
       }),
@@ -131,9 +148,28 @@ describe("ProductController", () => {
     );
 
     expect(next).toHaveBeenCalledTimes(4);
-    expect(update).toHaveBeenCalledWith(1, {
-      name: "Mouse",
-      description: "Sem fio",
-    });
+    expect(update).toHaveBeenCalledWith(
+      1,
+      {
+        name: "Mouse",
+        description: "Sem fio",
+      },
+      1
+    );
+  });
+
+  it("lista o histórico de edição", async () => {
+    const history = vi.fn().mockResolvedValue([{ id: 1 }]);
+    const controller = createController({ history });
+    const res = createResponse();
+
+    await controller.history(
+      createRequest({ params: { id: "1" } }),
+      res,
+      createNext()
+    );
+
+    expect(history).toHaveBeenCalledWith(1);
+    expect(res.body).toEqual([{ id: 1 }]);
   });
 });
