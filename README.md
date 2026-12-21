@@ -54,7 +54,7 @@ kubectl -n cache-aside create secret generic postgres-credentials --from-literal
 kubectl apply -k k8s
 ```
 
-A API fica em `http://api.localhost`, pelo Gateway (ver abaixo). O Secret fica fora do Git; use uma senha forte fora do ambiente local, só com caracteres seguros para URL. Usuário, senha e banco do Secret precisam ser os mesmos do Postgres externo. Depois de mudar o Secret ou o ConfigMap, reinicie a API: `kubectl -n cache-aside rollout restart deployment api`.
+A API fica em `http://api.localhost`, pelo Gateway do repositório infra-k8s. O Secret fica fora do Git; use uma senha forte fora do ambiente local, só com caracteres seguros para URL. Usuário, senha e banco do Secret precisam ser os mesmos do Postgres externo. Depois de mudar o Secret ou o ConfigMap, reinicie a API: `kubectl -n cache-aside rollout restart deployment api`.
 
 Com `kubectl`, a API pode reiniciar uma vez na primeira subida, até a migration terminar. Com o Argo CD, a ordem é garantida por sync waves.
 
@@ -64,21 +64,11 @@ As novas versões são publicadas pelo CI (ver abaixo). Sem Argo CD, apague o Jo
 kubectl -n cache-aside get pods,svc,hpa
 ```
 
-### Argo CD
+### Argo CD e Gateway
 
-Envie o projeto para um repositório Git, ajuste `repoURL` em `argocd/application.yaml` e aplique:
+A Application do Argo CD e o Gateway, compartilhados pelo cluster, ficam no repositório [infra-k8s](https://github.com/MaiconWPassos/infra-k8s). Aqui fica só o que é da API, incluindo o domínio dela em `k8s/route.yaml`.
 
-```bash
-kubectl apply -f argocd/envoy-gateway.yaml
-kubectl apply -f argocd/gateway.yaml
-kubectl apply -f argocd/application.yaml
-```
-
-### Gateway
-
-O Gateway em `gateway/` é a entrada única do cluster e encaminha pelo domínio. Para publicar outra aplicação, adicione o label `gateway-access: "true"` ao namespace dela e crie um `HTTPRoute` como o de `k8s/route.yaml`. Instale o Envoy Gateway antes de aplicar `k8s/`, porque ele traz os CRDs das rotas.
-
-A imagem vem do registry do GitHub, publicada pelo CI.
+Antes de aplicar `k8s/`, o Envoy Gateway precisa estar instalado, porque ele traz os CRDs das rotas. A imagem vem do registry do GitHub, publicada pelo CI.
 
 ## CI/CD
 

@@ -7,8 +7,6 @@ on:
     # Mudanças só de configuração são aplicadas direto pelo Argo CD.
     paths-ignore:
       - "k8s/**"
-      - "argocd/**"
-      - "gateway/**"
       - "**.md"
 
 permissions:
