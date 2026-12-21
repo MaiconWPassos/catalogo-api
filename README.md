@@ -48,7 +48,6 @@ Pré-requisitos: um cluster (ex.: Docker Desktop) e o metrics-server. No Docker 
 
 ```bash
 docker compose up -d postgres redis
-docker build -t cache-aside-api:1.0.0 .
 kubectl apply -f k8s/namespace.yaml
 kubectl -n cache-aside create secret generic postgres-credentials --from-literal=POSTGRES_USER=app --from-literal=POSTGRES_PASSWORD=app --from-literal=POSTGRES_DB=cache_aside
 kubectl apply -k k8s
