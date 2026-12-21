@@ -357,7 +357,7 @@ push na main ─► typecheck e testes ─► imagem no ghcr.io ─► nova tag 
 O workflow [`ci.yml`](.github/workflows/ci.yml) cuida de tudo até a nova tag:
 
 1. **Testa** com um Postgres e um Redis temporários. Em pull requests, para aqui.
-2. **Publica** a imagem em `ghcr.io/maiconwpassos/cache-aside-pattern`, com o commit como tag.
+2. **Publica** a imagem em `ghcr.io/maiconwpassos/cache-aside-api`, com o commit como tag.
 3. **Confere** se a imagem é pública, para o cluster conseguir baixá-la.
 4. **Atualiza** a tag em `k8s/kustomization.yaml`, com um commit na `main`.
 
@@ -370,5 +370,5 @@ Se um teste falhar, nada é publicado e a versão atual continua no ar. Mudança
 
 | Repositório | O que guarda |
 | --- | --- |
-| **cache-aside-pattern** (este) | Código da API, CI e os manifests dela |
+| **cache-aside-api** (este) | Código da API, CI e os manifests dela |
 | [infra-k8s](https://github.com/MaiconWPassos/infra-k8s) | Gateway e Argo CD, compartilhados pelo cluster, e como [adicionar um serviço](https://github.com/MaiconWPassos/infra-k8s#adicionar-um-serviço) |
