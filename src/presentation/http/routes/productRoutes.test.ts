@@ -210,6 +210,52 @@ describe("Regressão da API de produtos", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("busca e pagina a lista sem abandonar o cache da listagem", async () => {
+    await createProduct({ name: "Mouse sem fio", description: "Sensor óptico", price: 129.9 });
+    await createProduct({ name: "Teclado", description: "Switch marrom", price: 349.9 });
+    await createProduct({ name: "Monitor", description: "IPS 27", price: 1499 });
+
+    const first = await api().get("/products").query({ page: 1, pageSize: 2 });
+    expect(first.status).toBe(200);
+    expect(first.headers["x-cache"]).toBe("database");
+    expect(first.body).toMatchObject({
+      page: 1,
+      pageSize: 2,
+      total: 3,
+      totalPages: 2,
+    });
+    expect(first.body.items).toHaveLength(2);
+
+    const second = await api().get("/products").query({ q: "mouse", page: 1, pageSize: 2 });
+    expect(second.status).toBe(200);
+    expect(second.headers["x-cache"]).toBe("cache");
+    expect(second.body.total).toBe(1);
+    expect(second.body.items[0].name).toBe("Mouse sem fio");
+
+    const byDescription = await api().get("/products").query({ q: "IPS" });
+    expect(byDescription.body.items).toHaveLength(1);
+    expect(byDescription.body.pageSize).toBe(8);
+
+    const empty = await api().get("/products").query({ q: "inexistente", page: 1 });
+    expect(empty.body.items).toEqual([]);
+    expect(empty.body.totalPages).toBe(1);
+
+    const beyond = await api().get("/products").query({ page: 9, pageSize: 2 });
+    expect(beyond.body.items).toEqual([]);
+  });
+
+  it("rejeita busca e paginação inválidas", async () => {
+    const badPage = await api().get("/products").query({ page: 0 });
+    const badSize = await api().get("/products").query({ pageSize: 51 });
+    const badText = await api().get("/products?page=abc");
+
+    expect(badPage.status).toBe(400);
+    expect(badPage.body.error).toBe("O campo page deve ser um inteiro maior ou igual a 1");
+    expect(badSize.status).toBe(400);
+    expect(badSize.body.error).toBe("O campo pageSize deve ser um inteiro entre 1 e 50");
+    expect(badText.status).toBe(400);
+  });
+
   it("exige autenticação para criar, atualizar ou remover produto", async () => {
     await createProduct();
 

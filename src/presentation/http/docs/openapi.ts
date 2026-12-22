@@ -36,10 +36,10 @@ export function createOpenApiDocument() {
   return {
     openapi: "3.1.0",
     info: {
-      title: "Cache-aside API",
+      title: "Catálogo de produtos",
       version: "1.0.0",
       description:
-        "API de produtos com Postgres como fonte da verdade e Redis no padrão cache-aside. Leituras tentam o Redis primeiro; escritas exigem login de admin com Bearer PASETO e sessão no Redis.",
+        "API do catálogo de produtos. O Postgres guarda o estoque. O Redis acelera a leitura e guarda a sessão. Escritas exigem login de administrador.",
     },
     servers: [
       {
@@ -175,20 +175,54 @@ export function createOpenApiDocument() {
           tags: ["Products"],
           summary: "Lista produtos",
           description:
-            "Retorna todos os produtos. Em cache hit a resposta vem do Redis; em cache miss, do Postgres.",
+            "Sem parâmetros, retorna todos os produtos. Com q, page ou pageSize, filtra e pagina a partir da mesma lista em cache. Em cache hit a resposta vem do Redis; em cache miss, do Postgres.",
           operationId: "listProducts",
+          parameters: [
+            {
+              name: "q",
+              in: "query",
+              required: false,
+              schema: { type: "string" },
+              description: "Busca no nome ou na descrição",
+            },
+            {
+              name: "page",
+              in: "query",
+              required: false,
+              schema: { type: "integer", minimum: 1, default: 1 },
+            },
+            {
+              name: "pageSize",
+              in: "query",
+              required: false,
+              schema: { type: "integer", minimum: 1, maximum: 50, default: 8 },
+            },
+          ],
           responses: {
             "200": {
-              description: "Lista de produtos",
+              description: "Lista de produtos, ou página filtrada quando há parâmetros",
               headers: {
                 "X-Cache": cacheHeader,
               },
               content: {
                 "application/json": {
                   schema: {
-                    type: "array",
-                    items: { $ref: "#/components/schemas/Product" },
+                    oneOf: [
+                      {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/Product" },
+                      },
+                      { $ref: "#/components/schemas/ProductPage" },
+                    ],
                   },
+                },
+              },
+            },
+            "400": {
+              description: "Parâmetro de busca ou paginação inválido",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Error" },
                 },
               },
             },
@@ -438,6 +472,20 @@ export function createOpenApiDocument() {
       },
       schemas: {
         Product: productSchema,
+        ProductPage: {
+          type: "object",
+          required: ["items", "page", "pageSize", "total", "totalPages"],
+          properties: {
+            items: {
+              type: "array",
+              items: { $ref: "#/components/schemas/Product" },
+            },
+            page: { type: "integer", example: 1 },
+            pageSize: { type: "integer", example: 8 },
+            total: { type: "integer", example: 12 },
+            totalPages: { type: "integer", example: 2 },
+          },
+        },
         CreateProduct: {
           type: "object",
           required: ["name", "price"],

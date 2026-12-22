@@ -5,6 +5,7 @@ import { GetProductUseCase } from "../../../application/product/GetProductUseCas
 import { ListProductsUseCase } from "../../../application/product/ListProductsUseCase";
 import { ListProductEditHistoryUseCase } from "../../../application/product/ListProductEditHistoryUseCase";
 import { UpdateProductUseCase } from "../../../application/product/UpdateProductUseCase";
+import { ProductListQuery } from "../../../application/product/ListProductsUseCase";
 import { CreateProductProps, UpdateProductProps } from "../../../domain/product/Product";
 import { HttpError } from "../middleware/errorHandler";
 import { AuthenticatedRequest } from "../middleware/requireAuth";
@@ -19,9 +20,12 @@ export class ProductController {
     private readonly listProductEditHistory: ListProductEditHistoryUseCase
   ) {}
 
-  list = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+  list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const result = await this.listProducts.execute();
+      const query = parseListQuery(req.query);
+      const result = query
+        ? await this.listProducts.execute(query)
+        : await this.listProducts.execute();
       res.setHeader("X-Cache", result.source);
       res.json(result.data);
     } catch (error) {
@@ -81,6 +85,43 @@ export class ProductController {
       next(error);
     }
   };
+}
+
+function parseListQuery(query: Request["query"]): ProductListQuery | undefined {
+  const hasQuery =
+    query.q !== undefined || query.page !== undefined || query.pageSize !== undefined;
+  if (!hasQuery) {
+    return undefined;
+  }
+
+  if (query.q !== undefined && typeof query.q !== "string") {
+    throw new HttpError(400, "O campo q deve ser texto");
+  }
+
+  const page = query.page === undefined ? 1 : Number(singleQuery(query.page, "page"));
+  const pageSize =
+    query.pageSize === undefined ? 8 : Number(singleQuery(query.pageSize, "pageSize"));
+
+  if (!Number.isInteger(page) || page < 1) {
+    throw new HttpError(400, "O campo page deve ser um inteiro maior ou igual a 1");
+  }
+
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+    throw new HttpError(400, "O campo pageSize deve ser um inteiro entre 1 e 50");
+  }
+
+  return {
+    q: typeof query.q === "string" ? query.q : undefined,
+    page,
+    pageSize,
+  };
+}
+
+function singleQuery(value: unknown, field: string): string {
+  if (typeof value !== "string") {
+    throw new HttpError(400, `O campo ${field} deve ser texto`);
+  }
+  return value;
 }
 
 function parseId(value: string | string[]): number {

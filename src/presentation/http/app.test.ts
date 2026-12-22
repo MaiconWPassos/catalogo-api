@@ -6,6 +6,7 @@ describe("Documentação", () => {
     const response = await api().get("/");
 
     expect(response.status).toBe(200);
+    expect(response.body.name).toBe("catalogo");
     expect(response.body.docs).toBe("GET /docs");
     expect(response.body.endpoints.products).toBe("GET /products");
   });
@@ -31,7 +32,7 @@ describe("Documentação", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers["content-type"]).toMatch(/html/);
-    expect(response.text).toContain("Cache-aside API");
+    expect(response.text).toContain("Catálogo de produtos");
     expect(response.text).toContain("/openapi.json");
   });
 });

@@ -1,7 +1,7 @@
 {
-  "name": "cache-aside",
+  "name": "catalogo-api",
   "version": "1.0.0",
-  "description": "API básica com Node, TypeScript, Express, Redis e Postgres usando o padrão cache-aside",
+  "description": "API do catálogo de produtos, com Postgres, Redis, sessão de administrador e histórico de edição",
   "main": "dist/src/index.js",
   "scripts": {
     "postinstall": "prisma generate",

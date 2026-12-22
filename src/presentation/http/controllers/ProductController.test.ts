@@ -70,6 +70,29 @@ describe("ProductController", () => {
     expect(next).toHaveBeenCalledTimes(6);
   });
 
+  it("encaminha busca e paginação e rejeita parâmetros inválidos", async () => {
+    const list = vi.fn().mockResolvedValue({
+      data: { items: [], page: 1, pageSize: 8, total: 0, totalPages: 1 },
+      source: "database",
+    });
+    const controller = createController({ list });
+    const res = createResponse();
+    const next = createNext();
+
+    await controller.list(
+      createRequest({ query: { q: "mouse", page: "2", pageSize: "4" } }),
+      res,
+      next
+    );
+    expect(list).toHaveBeenCalledWith({ q: "mouse", page: 2, pageSize: 4 });
+
+    await controller.list(createRequest({ query: { q: ["a", "b"] } }), res, next);
+    await controller.list(createRequest({ query: { page: ["1"] } }), res, next);
+    await controller.list(createRequest({ query: { pageSize: "0" } }), res, next);
+
+    expect(next).toHaveBeenCalledTimes(3);
+  });
+
   it("aceita id em formato de lista", async () => {
     const get = vi.fn().mockResolvedValue({
       data: { id: 1 },

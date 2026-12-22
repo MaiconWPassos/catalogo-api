@@ -18,7 +18,7 @@ export function createApp() {
 
   app.get("/", (_req, res) => {
     res.json({
-      name: "cache-aside",
+      name: "catalogo",
       docs: "GET /docs",
       openapi: "GET /openapi.json",
       endpoints: {
@@ -44,7 +44,7 @@ export function createApp() {
     "/docs",
     Scalar({
       url: "/openapi.json",
-      pageTitle: "Cache-aside API",
+      pageTitle: "Catálogo de produtos",
       showDeveloperTools: "never",
     })
   );

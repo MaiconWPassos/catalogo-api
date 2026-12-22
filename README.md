@@ -1,19 +1,20 @@
-# Cache-aside
+# Catálogo de produtos — API
 
-API de produtos em Node.js, TypeScript e Express. O Postgres guarda o catálogo. O Redis guarda a leitura por `CACHE_TTL_SECONDS` e a sessão do administrador. Criar, alterar ou apagar produto exige login.
+API do catálogo em Node.js, TypeScript e Express. O Postgres guarda o estoque. O Redis guarda a leitura por `CACHE_TTL_SECONDS` e a sessão do administrador. Criar, alterar ou apagar produto exige login.
 
-Este repositório é a implementação de referência do padrão **cache-aside** com as decisões que o código realmente aplica: invalidação na escrita, token PASETO `v4.local` com sessão revogável, histórico de edição e deploy no Kubernetes com migration antes das réplicas.
+A leitura tenta o Redis primeiro. A escrita grava no Postgres e apaga a chave. O token PASETO `v4.local` só autoriza a edição enquanto a sessão existir. Cada alteração entra no histórico.
+
+O desenho do sistema está em [catalogo](https://github.com/MaiconWPassos/cache-aside-pattern). A interface está em [catalogo-web](https://github.com/MaiconWPassos/cache-aside-web).
 
 ## Índice
 
 - [O que esta API garante](#o-que-esta-api-garante)
 - [Como o cache funciona](#como-o-cache-funciona)
-- [Rodar localmente, sem cluster](#rodar-localmente-sem-cluster)
+- [Rodar localmente](#rodar-localmente)
 - [Usar a API](#usar-a-api)
 - [Testes](#testes)
 - [Organização do código](#organização-do-código)
-- [Rodar no Kubernetes](#rodar-no-kubernetes)
-- [CI/CD](#cicd)
+- [CI](#ci)
 - [Repositórios relacionados](#repositórios-relacionados)
 
 ## O que esta API garante
@@ -30,11 +31,16 @@ O domínio não importa Express, Prisma, Redis nem PASETO. Os casos de uso falam
 
 ## Como o cache funciona
 
-```
-Leitura:  API ─► Redis ─► encontrou? responde (X-Cache: cache)
-                    └───► não encontrou? lê do Postgres, grava no Redis e responde (X-Cache: database)
+```mermaid
+flowchart TD
+  leitura["GET /products ou /products/:id"] --> redis{"Redis tem a chave?"}
+  redis -->|sim| cache["responde com X-Cache: cache"]
+  redis -->|não| db["lê o Postgres"]
+  db --> grava["grava no Redis com TTL"]
+  grava --> database["responde com X-Cache: database"]
 
-Escrita:  API ─► grava no Postgres ─► apaga do Redis as chaves afetadas
+  escrita["POST, PUT ou DELETE"] --> pg["grava no Postgres"]
+  pg --> del["apaga products:list e, se houver id, product:id"]
 ```
 
 - `products:list` guarda a lista e `product:<id>` guarda cada produto.
@@ -42,9 +48,9 @@ Escrita:  API ─► grava no Postgres ─► apaga do Redis as chaves afetadas
 
 ---
 
-## Rodar localmente, sem cluster
+## Rodar localmente
 
-Escolha uma das opções. Nenhuma precisa de Kubernetes.
+Escolha uma das opções.
 
 | Opção | Quando usar | Precisa de |
 | --- | --- | --- |
@@ -210,6 +216,22 @@ Os testes não tocam nos dados de desenvolvimento: usam o banco `cache_aside_tes
 
 ## Organização do código
 
+```mermaid
+flowchart TB
+  presentation["presentation<br/>rotas, controllers, OpenAPI"]
+  application["application<br/>casos de uso"]
+  domain["domain<br/>Product, AdminUser, portas"]
+  infrastructure["infrastructure<br/>Prisma, Redis, scrypt, PASETO"]
+  main["main<br/>container e servidor"]
+
+  presentation --> application
+  application --> domain
+  infrastructure --> domain
+  infrastructure --> application
+  main --> presentation
+  main --> infrastructure
+```
+
 O projeto segue DDD. As dependências apontam para o domínio, e cada camada tem um limite explícito:
 
 ```
@@ -220,170 +242,31 @@ src/
   presentation/      # HTTP: rotas, controllers e documentação
   main/              # monta as dependências e inicia o servidor
 prisma/              # modelo e migrations
-k8s/                 # manifests do Kubernetes
 ```
 
 O domínio não conhece Express, Prisma, Redis nem PASETO. Os casos de uso falam com as portas `ProductRepository`, `ProductCache`, `AdminUserRepository`, `PasswordHasher`, `TokenService` e `AuthSessionStore`, e a infraestrutura as implementa.
 
 ---
 
-## Rodar no Kubernetes
+## CI
 
-A mesma API, agora com várias réplicas, balanceamento de carga e atualização automática.
-
-### Visão geral
-
-```
-                        ┌──────────────── cluster ────────────────┐
-                        │                              ┌─► API 1 ─┼─┐
-http://api.localhost ───┼─► Gateway ─► Service "api" ──┼─► API 2 ─┼─┼─► Postgres e Redis
-                        │                              └─► API n ─┼─┘   (fora do cluster)
-                        └─────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  push["push ou pull request"] --> test["typecheck e testes"]
+  test --> image["imagem no GHCR, só na main"]
 ```
 
-| | Local, sem cluster | No cluster |
-| --- | --- | --- |
-| Endereço | `http://localhost:3000` | `http://api.localhost` |
-| Réplicas da API | 1 | 2 a 6, conforme a CPU |
-| Migration e seed | A API faz ao iniciar | Um Job faz antes; o seed da API só confere se há produtos |
-| Configuração | `.env` ou `docker-compose.yml` | ConfigMap e Secret |
-| Postgres e Redis | Docker Compose | Os mesmos do Docker Compose |
-| Atualização | Manual | Automática, a cada push na `main` |
-
-Como os bancos são os mesmos, **os dados e o cache são compartilhados** entre os dois modos.
-
-### O caminho de uma requisição
-
-1. **Gateway:** recebe o acesso a `api.localhost`. É a entrada única do cluster, compartilhada com outras aplicações, e fica no repositório [cache-aside-infra-k8s](https://github.com/MaiconWPassos/cache-aside-infra-k8s).
-2. **HTTPRoute** (`route.yaml`): diz ao Gateway que esse domínio pertence ao Service `api`.
-3. **Service** (`api.yaml`): identifica as réplicas prontas pelo label `app: api`. As requisições são distribuídas entre elas.
-4. **Pod da API:** consulta o Redis e, se preciso, o Postgres.
-5. **Postgres e Redis:** ficam fora do cluster, como em produção. No Docker Desktop, os pods chegam a eles por `host.docker.internal`, que é a sua própria máquina.
-
-### O que há em `k8s/`
-
-| Arquivo | Função |
-| --- | --- |
-| `namespace.yaml` | Isola os recursos e, com o label `gateway-access`, permite publicar rotas |
-| `configmap.yaml` | Configuração sem segredos, incluindo os endereços do Postgres e do Redis |
-| `migrate-job.yaml` | Aplica as migrations e o seed |
-| `api.yaml` | Deployment e Service da API |
-| `route.yaml` | Domínio da API |
-| `hpa.yaml` | Quantidade de réplicas |
-| `pdb.yaml` | Proteção durante manutenções |
-| `kustomization.yaml` | Junta tudo e define a versão da imagem |
-
-Os Secrets `postgres-credentials` e `api-secrets` não estão na lista porque **não vão para o Git**. Eles são criados à mão no passo a passo abaixo.
-
-### Como cada comportamento funciona
-
-**Elasticidade.** O HPA (`hpa.yaml`) lê a CPU pelo metrics-server. Se a média passa de 70% do que cada pod reserva (100m), ele cria réplicas, até 6. Quando a carga cai, volta aos poucos para 2, depois de cerca de 5 minutos. O máximo é 6 porque cada réplica abre até 10 conexões e o Postgres aceita 100 por padrão.
-
-**Saúde.** Cada pod passa por três verificações:
-
-| Verificação | Rota | Se falhar |
-| --- | --- | --- |
-| Inicialização | `/` | Reinicia o pod se ele não abrir em 60 segundos |
-| Pronto para receber tráfego | `/health` | Sai do balanceamento, sem reiniciar |
-| Vivo | `/` | Reinicia o pod |
-
-A última não usa `/health` de propósito: reiniciar a API não conserta um banco fora do ar.
-
-**Atualização gradual.** O Kubernetes sobe um pod novo, espera ficar pronto e só então remove um antigo. O pod que sai aguarda 10 segundos antes de encerrar, para o tráfego ser desviado.
-
-**Migration única.** Se várias réplicas fizessem o seed ao mesmo tempo em um banco vazio, os produtos poderiam ser duplicados. Por isso um Job faz isso antes de a API subir. A ordem é garantida pelo Argo CD.
-
-### Passo a passo
-
-**Pré-requisitos no cluster:** Argo CD e metrics-server. O [guia do cache-aside-infra-k8s](https://github.com/MaiconWPassos/cache-aside-infra-k8s#instalar-em-um-cluster-novo) mostra como instalá-los.
-
-1. Suba o Postgres e o Redis:
-
-   ```bash
-   docker compose up -d postgres redis
-   ```
-
-2. Crie o namespace e os Secrets. Os valores do banco precisam ser os mesmos do Postgres:
-
-   ```bash
-   kubectl apply -f k8s/namespace.yaml
-   kubectl -n cache-aside create secret generic postgres-credentials --from-literal=POSTGRES_USER=app --from-literal=POSTGRES_PASSWORD=app --from-literal=POSTGRES_DB=cache_aside
-   kubectl -n cache-aside create secret generic api-secrets --from-literal=PASETO_LOCAL_KEY=d8eb9958256949facb241084e5102c1cb77b53baf97a65f3ea3cc983f3ff1a08
-   ```
-
-   `app` e a chave PASETO de exemplo servem só para o ambiente local. Em outros, use uma senha forte, com caracteres seguros para URL, e uma chave PASETO própria de 64 caracteres hexadecimais.
-
-3. Na pasta do repositório [cache-aside-infra-k8s](https://github.com/MaiconWPassos/cache-aside-infra-k8s), crie o Gateway e as Applications:
-
-   ```bash
-   kubectl apply -f root.yaml
-   ```
-
-   A partir daqui, o Argo CD aplica `k8s/` sozinho. Não é preciso gerar a imagem: ela vem do registry do GitHub.
-
-4. Confira:
-
-   ```bash
-   kubectl -n argocd get applications
-   kubectl -n cache-aside get pods,hpa
-   curl http://api.localhost/health
-   ```
-
-A documentação interativa fica em http://api.localhost/docs.
-
-### Alterar a configuração
-
-- **ConfigMap e demais arquivos de `k8s/`:** edite, faça commit e push. O Argo CD aplica em alguns minutos. Mudanças feitas direto no cluster são desfeitas.
-- **Secret:** altere com `kubectl`, já que ele não está no Git.
-
-Os pods só leem o ConfigMap e o Secret ao iniciar. Depois de mudar um deles, reinicie a API:
-
-```bash
-kubectl -n cache-aside rollout restart deployment api
-```
-
-### Problemas comuns
-
-| Sintoma | Causa provável | O que fazer |
-| --- | --- | --- |
-| Pods da API reiniciando ou nunca prontos | Postgres ou Redis parados | `docker compose up -d postgres redis` |
-| `CreateContainerConfigError` | Falta um Secret | Refaça o passo 2 |
-| `api.localhost` retorna 404 | A rota ainda não foi criada | Veja se a Application `cache-aside` está `Synced` |
-| `api.localhost` não conecta | Gateway fora do ar ou porta 80 ocupada | `kubectl -n gateway get gateway` |
-| HPA mostra `<unknown>` | Métricas indisponíveis | Aguarde um ou dois minutos e confira `kubectl top nodes` |
-| `ImagePullBackOff` | Imagem inexistente ou privada | Confira a execução do CI e a visibilidade do pacote |
-
-Para investigar:
-
-```bash
-kubectl -n cache-aside logs deployment/api
-kubectl -n cache-aside logs job/migrate
-kubectl -n cache-aside describe pods -l app=api
-```
-
----
-
-## CI/CD
-
-```
-push na main ─► typecheck e testes ─► imagem no ghcr.io ─► nova tag em k8s/ ─► Argo CD atualiza o cluster
-```
-
-O workflow [`ci.yml`](.github/workflows/ci.yml) cuida de tudo até a nova tag:
+O workflow [`ci.yml`](.github/workflows/ci.yml):
 
 1. **Testa** com um Postgres e um Redis temporários. Em pull requests, para aqui.
 2. **Publica** a imagem em `ghcr.io/maiconwpassos/cache-aside-api`, com o commit como tag.
-3. **Confere** se a imagem é pública, para o cluster conseguir baixá-la.
-4. **Atualiza** a tag em `k8s/kustomization.yaml`, com um commit na `main`.
 
-Se um teste falhar, nada é publicado e a versão atual continua no ar. Mudanças só em `k8s/` ou em arquivos `.md` não disparam o workflow na `main`.
-
-- **Depois de um push:** rode `git pull` antes de continuar, por causa do commit automático.
-- **Para voltar uma versão:** reverta o último commit "Publica imagem". As migrations não são desfeitas.
+Se um teste falhar, nada é publicado. Mudanças só em arquivos `.md` não disparam o workflow na `main`.
 
 ## Repositórios relacionados
 
 | Repositório | O que guarda |
 | --- | --- |
-| **cache-aside-api** (este) | Código da API, CI e os manifests dela |
-| [cache-aside-infra-k8s](https://github.com/MaiconWPassos/cache-aside-infra-k8s) | Gateway e Argo CD, compartilhados pelo cluster, e como [adicionar um serviço](https://github.com/MaiconWPassos/cache-aside-infra-k8s#adicionar-um-serviço) |
+| **catalogo-api** (este) | Código da API e CI |
+| [catalogo](https://github.com/MaiconWPassos/cache-aside-pattern) | Desenho do sistema e decisões |
+| [catalogo-web](https://github.com/MaiconWPassos/cache-aside-web) | Interface do catálogo |
