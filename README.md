@@ -4,7 +4,7 @@ API do catálogo em Node.js, TypeScript e Express. O Postgres guarda o estoque. 
 
 A leitura tenta o Redis primeiro. A escrita grava no Postgres e apaga a chave. O token PASETO `v4.local` só autoriza a edição enquanto a sessão existir. Cada alteração entra no histórico.
 
-O desenho do sistema está em [catalogo](https://github.com/MaiconWPassos/cache-aside-pattern). A interface está em [catalogo-web](https://github.com/MaiconWPassos/cache-aside-web).
+O desenho do sistema está em [catalogo](https://github.com/MaiconWPassos/catalogo). A interface está em [catalogo-web](https://github.com/MaiconWPassos/catalogo-web).
 
 ## Índice
 
@@ -259,7 +259,7 @@ flowchart LR
 O workflow [`ci.yml`](.github/workflows/ci.yml):
 
 1. **Testa** com um Postgres e um Redis temporários. Em pull requests, para aqui.
-2. **Publica** a imagem em `ghcr.io/maiconwpassos/cache-aside-api`, com o commit como tag.
+2. **Publica** a imagem em `ghcr.io/maiconwpassos/catalogo-api`, com o commit como tag.
 
 Se um teste falhar, nada é publicado. Mudanças só em arquivos `.md` não disparam o workflow na `main`.
 
@@ -268,5 +268,5 @@ Se um teste falhar, nada é publicado. Mudanças só em arquivos `.md` não disp
 | Repositório | O que guarda |
 | --- | --- |
 | **catalogo-api** (este) | Código da API e CI |
-| [catalogo](https://github.com/MaiconWPassos/cache-aside-pattern) | Desenho do sistema e decisões |
-| [catalogo-web](https://github.com/MaiconWPassos/cache-aside-web) | Interface do catálogo |
+| [catalogo](https://github.com/MaiconWPassos/catalogo) | Desenho do sistema e decisões |
+| [catalogo-web](https://github.com/MaiconWPassos/catalogo-web) | Interface do catálogo |
